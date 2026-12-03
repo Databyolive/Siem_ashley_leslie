@@ -1,0 +1,53 @@
+# syntax=docker/dockerfile:1
+# ------------------------------------------------------------
+# Machine cible pour TP SIEM
+# - Génère des logs système et d'authentification (SSH, sudo...)
+# - Peut transférer ses logs en syslog vers un SIEM (Wazuh, ELK, Splunk, Graylog...)
+# ------------------------------------------------------------
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    TZ=Europe/Paris \
+    SIEM_HOST="" \
+    SIEM_PORT=514 \
+    SIEM_PROTO=tcp
+
+# Paquets : syslog, serveur SSH, sudo et quelques outils réseau
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        rsyslog openssh-server sudo tzdata \
+        iproute2 iputils-ping curl net-tools nano \
+    && rm -rf /var/lib/apt/lists/*
+
+# rsyslog : désactiver le module noyau (inutilisable dans un conteneur)
+RUN sed -i 's/^module(load="imklog"/#module(load="imklog"/' /etc/rsyslog.conf
+
+# SSH : autoriser l'authentification par mot de passe (utile pour simuler du brute force)
+RUN mkdir -p /var/run/sshd \
+    && sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config \
+    && sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config
+
+# Utilisateur de test (MOT DE PASSE DE LAB UNIQUEMENT)
+RUN useradd -m -s /bin/bash etudiant \
+    && echo 'etudiant:Password123!' | chpasswd \
+    && usermod -aG sudo etudiant
+
+# Script de démarrage : configure le transfert vers le SIEM puis lance les services
+COPY <<'EOF' /entrypoint.sh
+#!/bin/bash
+set -e
+if [ -n "$SIEM_HOST" ]; then
+  if [ "$SIEM_PROTO" = "udp" ]; then PREFIX="@"; else PREFIX="@@"; fi
+  echo "*.* ${PREFIX}${SIEM_HOST}:${SIEM_PORT}" > /etc/rsyslog.d/90-siem.conf
+  echo "[+] Logs transférés vers ${SIEM_HOST}:${SIEM_PORT} (${SIEM_PROTO})"
+else
+  echo "[i] SIEM_HOST non défini : logs uniquement en local (/var/log)"
+fi
+rm -f /run/rsyslogd.pid
+rsyslogd
+exec /usr/sbin/sshd -D -e
+EOF
+# Supprime les fins de ligne Windows (CRLF) si le fichier a été édité sous Windows
+RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
+
+EXPOSE 22
+ENTRYPOINT ["/entrypoint.sh"]

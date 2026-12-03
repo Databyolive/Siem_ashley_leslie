@@ -1,0 +1,21 @@
+# Systèmes d'exploitation
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Éditeurs
+.vscode/
+.idea/
+*.swp
+*~
+
+# Logs et fichiers temporaires
+*.log
+logs/
+*.tmp
+
+# Secrets et variables d'environnement
+.env
+*.env
+*.pem
+*.key
