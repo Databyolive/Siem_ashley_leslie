@@ -14,7 +14,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 # Paquets : syslog, serveur SSH, sudo et quelques outils réseau
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        rsyslog openssh-server sudo tzdata \
+        rsyslog openssh-server sudo tzdata ca-certificates \
         iproute2 iputils-ping curl net-tools nano \
     && rm -rf /var/lib/apt/lists/*
 
@@ -44,7 +44,12 @@ else
 fi
 rm -f /run/rsyslogd.pid
 rsyslogd
-exec /usr/sbin/sshd -D -e
+# Relance l'Elastic Agent s'il a été installé dans le conteneur
+if [ -x /opt/Elastic/Agent/elastic-agent ]; then
+  /opt/Elastic/Agent/elastic-agent run > /var/log/elastic-agent.log 2>&1 &
+fi
+# sshd au premier plan, logs envoyés à syslog (/var/log/auth.log)
+exec /usr/sbin/sshd -D
 EOF
 # Supprime les fins de ligne Windows (CRLF) si le fichier a été édité sous Windows
 RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
